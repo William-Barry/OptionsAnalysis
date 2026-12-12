@@ -67,13 +67,13 @@ def test_find_monthly_dates_prefers_third_friday_and_falls_back_to_thursday():
     assert find_monthly_dates(rows) == [0, 2, 4, 5, 6]
 
 
-def test_run_monthly_analysis_detects_fail_and_computes_totals():
+def test_run_monthly_analysis_compounds_gains_by_default():
     rows = parse_index_csv(MONTHLY_SAMPLE_CSV)
-    # Monthly trade indices: [0, 2, 4, 5, 6] -> 4 trades:
-    # 1. Nov 14 2024 (open=98) -> Jan 17 2025: OTM=88.2, lows >= 97 -> PASS
-    # 2. Jan 17 2025 (open=100) -> Feb 21 2025: OTM=90.0, lows >= 98 -> PASS
-    # 3. Feb 21 2025 (open=105, low=88) -> Mar 21 2025: OTM=94.5, fail_otm=96.6, low=88 <= 96.6 -> FAIL
-    # 4. Mar 21 2025 (open=90) -> Apr 17 2025: OTM=81.0, low=89 -> PASS
+    # Starting equity: 10 * 500 = 5000. No max cap by default.
+    # 1. Nov 14 2024 -> Jan 17 2025: starting=10 contracts, +250, equity=5250 -> PASS
+    # 2. Jan 17 2025 -> Feb 21 2025: floor(5250/500)=10 contracts, +250, equity=5500 -> PASS
+    # 3. Feb 21 2025 -> Mar 21 2025: floor(5500/500)=11 contracts, +275 - 1375, equity=4400 -> FAIL
+    # 4. Mar 21 2025 -> Apr 17 2025: floor(4400/500)=8 contracts, +200, equity=4600 -> PASS
     config = ContractData(
         contracts=10.0,
         credit=0.25,
@@ -87,19 +87,122 @@ def test_run_monthly_analysis_detects_fail_and_computes_totals():
 
     assert summary.total_trades == 4
     assert summary.total_failed == 1
-    assert summary.balance == 4 * 250.0  # 1000.0
-    assert summary.failed == 1250.0
-    assert summary.win_loss == -250.0
+    assert summary.balance == 975.0
+    assert summary.failed == 1375.0
+    assert summary.win_loss == -400.0
     assert summary.years == 2
-    assert summary.yearly_win_loss == -125.0
+    assert summary.yearly_win_loss == -200.0
     assert len(summary.trade_results) == 1
     assert summary.trade_results[0].fail_date == date(2025, 2, 21)
     assert round(summary.trade_results[0].strike, 2) == 94.50
     assert summary.trade_results[0].fail == 88.0
     assert [(y.year, y.win_loss) for y in summary.yearly_results] == [
         ("2024", 250.0),
+        ("2025", -650.0),
+    ]
+
+
+def test_run_monthly_analysis_caps_compounding_at_max_contracts_per_month():
+    rows = parse_index_csv(MONTHLY_SAMPLE_CSV)
+    # Starting contracts = 10, Max Contracts Per Month = 11 with higher credit so equity grows to 13+ contracts.
+    # Starting equity: 10 * 500 = 5000.
+    # 1. Nov 14 2024: starting=10 contracts, +1000, equity=6000 -> PASS
+    # 2. Jan 17 2025: floor(6000/500)=12 -> capped at 11! +1100, equity=7100 -> PASS
+    # 3. Feb 21 2025: floor(7100/500)=14 -> capped at 11! +1100 - 1375, equity=6825 -> FAIL
+    # 4. Mar 21 2025: floor(6825/500)=13 -> capped at 11! +1100, equity=7925 -> PASS
+    config = ContractData(
+        contracts=10.0,
+        max_contracts_per_month=11.0,
+        credit=1.0,
+        monthly_delta=0.10,
+        contract_cost=500.0,
+        fail_percent_loss=0.25,
+        max_fail_delta=0.02,
+        min_fail_delta=0.008,
+    )
+    summary = run_monthly_analysis(rows, config)
+
+    assert summary.total_trades == 4
+    assert summary.total_failed == 1
+    assert summary.balance == 4300.0
+    assert summary.failed == 1375.0
+    assert summary.win_loss == 2925.0
+
+
+def test_run_monthly_analysis_max_contracts_enforces_at_least_starting_contracts():
+    rows = parse_index_csv(MONTHLY_SAMPLE_CSV)
+    # max_contracts_per_month=5.0 < contracts=10.0 is clamped up to at least 10.0
+    config = ContractData(
+        contracts=10.0,
+        max_contracts_per_month=5.0,
+        credit=0.25,
+        monthly_delta=0.10,
+        contract_cost=500.0,
+        fail_percent_loss=0.25,
+        max_fail_delta=0.02,
+        min_fail_delta=0.008,
+    )
+    summary = run_monthly_analysis(rows, config)
+
+    # Month 3 reaches floor(5500/500)=11 -> capped at 10 (not 5); Month 4 scales down to 9 due to available funds
+    assert summary.balance == 975.0
+    assert summary.failed == 1250.0
+    assert summary.win_loss == -275.0
+
+
+def test_run_monthly_analysis_fixed_contracts_when_compound_disabled():
+    rows = parse_index_csv(MONTHLY_SAMPLE_CSV)
+    # Compound Gains disabled ignores max_contracts_per_month and keeps Starting Contracts every month
+    config = ContractData(
+        contracts=10.0,
+        max_contracts_per_month=50.0,
+        credit=0.25,
+        monthly_delta=0.10,
+        contract_cost=500.0,
+        fail_percent_loss=0.25,
+        max_fail_delta=0.02,
+        min_fail_delta=0.008,
+        compound_gains=False,
+    )
+    summary = run_monthly_analysis(rows, config)
+
+    assert summary.total_trades == 4
+    assert summary.total_failed == 1
+    assert summary.balance == 1000.0
+    assert summary.failed == 1250.0
+    assert summary.win_loss == -250.0
+    assert summary.years == 2
+    assert summary.yearly_win_loss == -125.0
+    assert [(y.year, y.win_loss) for y in summary.yearly_results] == [
+        ("2024", 250.0),
         ("2025", -500.0),
     ]
+
+
+def test_run_monthly_analysis_stops_trading_when_equity_below_contract_cost():
+    rows = parse_index_csv(MONTHLY_SAMPLE_CSV)
+    # Starting equity: 1 * 500 = 500.
+    # Trade 1 (Nov): 1 contract, +25 -> 525
+    # Trade 2 (Jan): 1 contract, +25 -> 550
+    # Trade 3 (Feb): 1 contract, +25 - 500 = -475 -> equity=75 (< 500)
+    # Trade 4 (Mar): skipped because equity 75 < 500
+    config = ContractData(
+        contracts=1.0,
+        credit=0.25,
+        monthly_delta=0.10,
+        contract_cost=500.0,
+        fail_percent_loss=1.0,
+        max_fail_delta=0.02,
+        min_fail_delta=0.008,
+        compound_gains=True,
+    )
+    summary = run_monthly_analysis(rows, config)
+
+    assert summary.total_trades == 3
+    assert summary.total_failed == 1
+    assert summary.balance == 75.0
+    assert summary.failed == 500.0
+    assert summary.win_loss == -425.0
 
 
 def test_cli_execution_monthly_default(tmp_path: Path, capsys):
@@ -111,4 +214,29 @@ def test_cli_execution_monthly_default(tmp_path: Path, capsys):
 
     assert exit_code == 0
     assert "Total Trades / Fails: 4 / 1" in captured.out
+    assert "Gains: 975.00" in captured.out
     assert "2025-02-21" in captured.out
+
+
+def test_cli_execution_no_compound_gains(tmp_path: Path, capsys):
+    csv_file = tmp_path / "monthly.csv"
+    csv_file.write_text(MONTHLY_SAMPLE_CSV, encoding="utf-8")
+
+    exit_code = main(["--no-compound-gains", str(csv_file)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "Total Trades / Fails: 4 / 1" in captured.out
+    assert "Gains: 1,000.00" in captured.out
+
+
+def test_cli_execution_max_contracts_per_month(tmp_path: Path, capsys):
+    csv_file = tmp_path / "monthly.csv"
+    csv_file.write_text(MONTHLY_SAMPLE_CSV, encoding="utf-8")
+
+    exit_code = main(["--credit", "1.0", "--max-contracts-per-month", "11", str(csv_file)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "Total Trades / Fails: 4 / 1" in captured.out
+    assert "Gains: 4,300.00" in captured.out

@@ -129,12 +129,30 @@ def main() -> None:
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        contracts = st.number_input("Enter Contracts", value=defaults.contracts, step=1.0)
+        contracts = st.number_input(
+            "Starting Contracts", value=defaults.contracts, min_value=0.0, step=1.0
+        )
         min_fail_delta = st.number_input(
             "Min Fail Delta (%)",
             value=defaults.min_fail_delta * 100.0,
             step=0.1,
             format="%.2f",
+        )
+        default_max_contracts = (
+            max(50.0, contracts)
+            if defaults.max_contracts_per_month is None
+            else max(defaults.max_contracts_per_month, contracts)
+        )
+        if "max_contracts_per_month" not in st.session_state:
+            st.session_state["max_contracts_per_month"] = default_max_contracts
+        elif st.session_state["max_contracts_per_month"] < contracts:
+            st.session_state["max_contracts_per_month"] = contracts
+        max_contracts_per_month = st.number_input(
+            "Max Contracts Per Month",
+            min_value=contracts,
+            step=1.0,
+            key="max_contracts_per_month",
+            help="Maximum contracts per month after the first month when Compound Gains is enabled. Must be at least Starting Contracts and is capped by available equity.",
         )
     with col2:
         credit = st.number_input(
@@ -145,6 +163,9 @@ def main() -> None:
             value=defaults.monthly_delta * 100.0,
             step=1.0,
             format="%.2f",
+        )
+        fail_percent_loss = st.number_input(
+            "Fail Percent Loss", value=defaults.fail_percent_loss, step=0.05, format="%.4f"
         )
     with col3:
         contract_cost = st.number_input(
@@ -157,8 +178,10 @@ def main() -> None:
             format="%.2f",
         )
 
-    fail_percent_loss = st.number_input(
-        "Fail Percent Loss", value=defaults.fail_percent_loss, step=0.05, format="%.4f"
+    compound_gains = st.toggle(
+        "Compound Gains",
+        value=defaults.compound_gains,
+        help="Scale whole contracts each month based on accumulated equity (floor(equity / contract cost)).",
     )
 
     run_monthly = st.button("Run Monthly Analysis", type="primary")
@@ -179,8 +202,11 @@ def main() -> None:
             max_fail_delta=max_fail_delta / 100.0,
             min_fail_delta=min_fail_delta / 100.0,
             fail_percent_loss=fail_percent_loss,
+            compound_gains=compound_gains,
+            max_contracts_per_month=max_contracts_per_month,
         )
-        st.subheader("Monthly Analysis Results")
+        mode_label = "Compounded" if compound_gains else "Fixed Contracts"
+        st.subheader(f"Monthly Analysis Results ({mode_label})")
         summary = run_monthly_analysis(index_data, config)
 
         m1, m2, m3, m4, m5 = st.columns(5)
@@ -212,9 +238,14 @@ def main() -> None:
             st.subheader("Yearly Breakdown")
             st.dataframe(
                 [
-                    {"Year": y.year, "Win/Loss": round(y.win_loss, 2)}
+                    {"Year": y.year, "Yearly Breakdown $": round(y.win_loss, 2)}
                     for y in summary.yearly_results
                 ],
+                column_config={
+                    "Yearly Breakdown $": st.column_config.NumberColumn(
+                        "Yearly Breakdown $", format="dollar"
+                    )
+                },
                 hide_index=True,
             )
 
