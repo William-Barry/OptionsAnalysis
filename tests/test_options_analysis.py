@@ -80,8 +80,6 @@ def test_run_monthly_analysis_compounds_gains_by_default():
         monthly_delta=0.10,
         contract_cost=500.0,
         fail_percent_loss=0.25,
-        max_fail_delta=0.02,
-        min_fail_delta=0.008,
     )
     summary = run_monthly_analysis(rows, config)
 
@@ -117,8 +115,6 @@ def test_run_monthly_analysis_caps_compounding_at_max_contracts_per_month():
         monthly_delta=0.10,
         contract_cost=500.0,
         fail_percent_loss=0.25,
-        max_fail_delta=0.02,
-        min_fail_delta=0.008,
     )
     summary = run_monthly_analysis(rows, config)
 
@@ -139,8 +135,6 @@ def test_run_monthly_analysis_max_contracts_enforces_at_least_starting_contracts
         monthly_delta=0.10,
         contract_cost=500.0,
         fail_percent_loss=0.25,
-        max_fail_delta=0.02,
-        min_fail_delta=0.008,
     )
     summary = run_monthly_analysis(rows, config)
 
@@ -160,8 +154,6 @@ def test_run_monthly_analysis_fixed_contracts_when_compound_disabled():
         monthly_delta=0.10,
         contract_cost=500.0,
         fail_percent_loss=0.25,
-        max_fail_delta=0.02,
-        min_fail_delta=0.008,
         compound_gains=False,
     )
     summary = run_monthly_analysis(rows, config)
@@ -192,8 +184,6 @@ def test_run_monthly_analysis_stops_trading_when_equity_below_contract_cost():
         monthly_delta=0.10,
         contract_cost=500.0,
         fail_percent_loss=1.0,
-        max_fail_delta=0.02,
-        min_fail_delta=0.008,
         compound_gains=True,
     )
     summary = run_monthly_analysis(rows, config)
@@ -203,6 +193,30 @@ def test_run_monthly_analysis_stops_trading_when_equity_below_contract_cost():
     assert summary.balance == 75.0
     assert summary.failed == 500.0
     assert summary.win_loss == -425.0
+
+
+def test_run_monthly_analysis_fail_threshold_increases_over_time():
+    # Entry on 2025-01-17 (open=100, monthly_delta=0.10 -> otm=90.0), exit on 2025-02-21 (idx 3, total_days=3).
+    # Day 0 (idx 0): fail_otm = 90 + 100*0.10*(0/3) = 90.0 -> low=92.0 PASSES
+    # Day 1 (idx 1): fail_otm = 90 + 100*0.10*(1/3) = 93.333 -> low=94.0 PASSES
+    # Day 2 (idx 2): fail_otm = 90 + 100*0.10*(2/3) = 96.667 -> low=94.0 FAILS
+    rows = [
+        IndexData(date=date(2025, 1, 17), open=100.0, high=101.0, low=92.0, close=95.0),
+        IndexData(date=date(2025, 1, 24), open=95.0, high=96.0, low=94.0, close=94.5),
+        IndexData(date=date(2025, 2, 10), open=94.5, high=95.0, low=94.0, close=94.2),
+        IndexData(date=date(2025, 2, 21), open=94.2, high=96.0, low=94.0, close=95.0),
+    ]
+    config = ContractData(
+        contracts=10.0,
+        monthly_delta=0.10,
+    )
+    summary = run_monthly_analysis(rows, config)
+
+    assert summary.total_trades == 1
+    assert summary.total_failed == 1
+    assert summary.trade_results[0].fail_date == date(2025, 2, 10)
+    assert summary.trade_results[0].strike == 90.0
+    assert summary.trade_results[0].fail == 94.0
 
 
 def test_cli_execution_monthly_default(tmp_path: Path, capsys):

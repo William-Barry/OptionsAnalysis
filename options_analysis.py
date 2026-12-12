@@ -17,10 +17,8 @@ class ContractData:
 
     credit: float = 0.20
     contracts: float = 10.0
-    monthly_delta: float = 0.09
+    monthly_delta: float = 0.9
     contract_cost: float = 500.0
-    max_fail_delta: float = 0.02
-    min_fail_delta: float = 0.01
     fail_percent_loss: float = 0.20
     compound_gains: bool = True
     max_contracts_per_month: Optional[float] = None
@@ -246,23 +244,24 @@ def run_monthly_analysis(
         balance += credit_gain
         equity += credit_gain
 
-        otm = entry_bar.open - (entry_bar.open * contract_data.monthly_delta)
+        # otm = entry_bar.open - (entry_bar.open * contract_data.monthly_delta)
+        otm = entry_bar.open * contract_data.monthly_delta
         total_trades += 1
 
         total_days = end_idx - start_idx
-        current_days = total_days
         for j in range(start_idx, end_idx):
-            fail_otm = otm + (
-                entry_bar.open
-                * (
-                    contract_data.min_fail_delta
-                    + (
-                        (contract_data.max_fail_delta - contract_data.min_fail_delta)
-                        * (current_days / total_days)
-                    )
-                )
-            )
-            if index_data[j].low <= fail_otm:
+            elapsed_days = j - start_idx
+            # fail_otm = otm + (
+            #     entry_bar.open
+            #     * contract_data.monthly_delta
+            #     * (elapsed_days / total_days)
+            # )
+            # fail_otm = otm + (
+            #     entry_bar.open
+            #     * contract_data.monthly_delta
+            #     * (elapsed_days / total_days)
+            # )
+            if index_data[j].low <= otm:
                 trade_results.append(
                     TradeResult(
                         fail_date=index_data[j].date,
@@ -275,7 +274,6 @@ def run_monthly_analysis(
                 equity -= loss_amount
                 current_yearly.win_loss -= loss_amount
                 break
-            current_days -= 1
 
     win_loss = balance - failed
     yearly_win_loss = win_loss / years if years > 0 else 0.0
@@ -308,8 +306,6 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--credit", type=float, default=0.25)
     parser.add_argument("--monthly-delta", type=float, default=0.10)
     parser.add_argument("--contract-cost", type=float, default=500.0)
-    parser.add_argument("--max-fail-delta", type=float, default=0.02)
-    parser.add_argument("--min-fail-delta", type=float, default=0.008)
     parser.add_argument("--fail-percent-loss", type=float, default=0.25)
     parser.add_argument(
         "--compound-gains",
@@ -330,8 +326,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         contracts=args.contracts,
         monthly_delta=args.monthly_delta,
         contract_cost=args.contract_cost,
-        max_fail_delta=args.max_fail_delta,
-        min_fail_delta=args.min_fail_delta,
         fail_percent_loss=args.fail_percent_loss,
         compound_gains=args.compound_gains,
         max_contracts_per_month=args.max_contracts_per_month,

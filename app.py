@@ -132,12 +132,6 @@ def main() -> None:
         contracts = st.number_input(
             "Starting Contracts", value=defaults.contracts, min_value=0.0, step=1.0
         )
-        min_fail_delta = st.number_input(
-            "Min Fail Delta (%)",
-            value=defaults.min_fail_delta * 100.0,
-            step=0.1,
-            format="%.2f",
-        )
         default_max_contracts = (
             max(50.0, contracts)
             if defaults.max_contracts_per_month is None
@@ -160,22 +154,16 @@ def main() -> None:
         )
         monthly_delta = st.number_input(
             "Monthly Delta (%)",
-            value=defaults.monthly_delta * 100.0,
+            value=defaults.monthly_delta,
             step=1.0,
             format="%.2f",
-        )
-        fail_percent_loss = st.number_input(
-            "Fail Percent Loss", value=defaults.fail_percent_loss, step=0.05, format="%.4f"
         )
     with col3:
         contract_cost = st.number_input(
             "Contract Cost", value=defaults.contract_cost, step=50.0
         )
-        max_fail_delta = st.number_input(
-            "Max Fail Delta (%)",
-            value=defaults.max_fail_delta * 100.0,
-            step=0.5,
-            format="%.2f",
+        fail_percent_loss = st.number_input(
+            "Fail Percent Loss", value=defaults.fail_percent_loss, step=0.05, format="%.4f"
         )
 
     compound_gains = st.toggle(
@@ -197,10 +185,8 @@ def main() -> None:
         config = ContractData(
             credit=credit,
             contracts=contracts,
-            monthly_delta=monthly_delta / 100.0,
+            monthly_delta=monthly_delta,
             contract_cost=contract_cost,
-            max_fail_delta=max_fail_delta / 100.0,
-            min_fail_delta=min_fail_delta / 100.0,
             fail_percent_loss=fail_percent_loss,
             compound_gains=compound_gains,
             max_contracts_per_month=max_contracts_per_month,
