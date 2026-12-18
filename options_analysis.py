@@ -15,6 +15,7 @@ from typing import Iterable, List, Optional, TextIO, Union
 class ContractData:
     """Configuration parameters for option contract analysis."""
 
+    starting_equity : float = 2500.0
     credit: float = 0.20
     contracts: float = 10.0
     monthly_delta: float = 0.09
@@ -193,7 +194,7 @@ def run_monthly_analysis(
     total_failed = 0
     balance = 0.0
     failed = 0.0
-    equity = 2500.0
+    equity = contract_data.starting_equity
     print(f'Starting: {equity}')
     effective_max_contracts = (
         None

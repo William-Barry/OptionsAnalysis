@@ -180,6 +180,9 @@ def main() -> None:
             step=0.5,
             format="%.2f",
         )
+        starting_equity = st.number_input(
+            "Starting Equity", value=defaults.starting_equity, step=50.0
+        )
 
     compound_gains = st.toggle(
         "Compound Gains",
@@ -198,6 +201,7 @@ def main() -> None:
         index_data = parse_index_csv(text_stream)
 
         config = ContractData(
+            starting_equity=starting_equity,
             credit=credit,
             contracts=contracts,
             monthly_delta=monthly_delta / 100.0,
