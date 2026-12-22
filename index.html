@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Options Analysis</title>
+  <link rel="stylesheet" href="https://pyscript.net/releases/2026.7.3/core.css" />
+  <script type="module" src="https://pyscript.net/releases/2026.7.3/core.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-text">
+        <h1>Options Analysis</h1>
+        <p class="subtitle">Static PyScript monthly options strategy backtester &mdash; Python running in your browser</p>
+      </div>
+      <button id="themeToggle" class="btn btn-secondary btn-sm" type="button" aria-label="Toggle color theme">
+        Dark Mode
+      </button>
+    </header>
+
+    <div id="pyLoadingBanner" class="banner banner-info loading-banner" role="status">
+      Loading Python runtime (PyScript)&hellip; If this stays visible, serve this folder over HTTP (for example: <code>python -m http.server</code>) instead of <code>file://</code>.
+    </div>
+
+    <main>
+      <!-- Data Source Section -->
+      <section class="card" aria-labelledby="data-source-heading">
+        <div class="card-header">
+          <h2 id="data-source-heading">Load Data (CSV)</h2>
+          <div id="datasetStatus" class="dataset-status" aria-live="polite">No CSV loaded</div>
+        </div>
+
+        <div class="data-loader-grid">
+          <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload CSV or TXT file">
+            <input id="csvFileInput" type="file" accept=".csv,.txt" hidden />
+            <div class="drop-zone-content">
+              <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <div>
+                <strong>Drop a CSV file here</strong> or <span class="browse-link">browse your computer</span>
+              </div>
+              <small>Supports <code>.csv</code> / <code>.txt</code> with columns: Date, Open, High, Low, Close</small>
+            </div>
+          </div>
+
+          <div class="preset-panel">
+            <label for="presetSelect" class="field-label">Or load bundled repository dataset</label>
+            <div class="preset-row">
+              <select id="presetSelect" class="input-control">
+                <option value="">Select a dataset...</option>
+                <option value="HistoricalPrices.csv">HistoricalPrices.csv</option>
+                <option value="Historical Data/SPX-2020-2027.csv">SPX (2020&ndash;2027)</option>
+                <option value="Historical Data/SPX-2017-2027.csv">SPX (2017&ndash;2027)</option>
+                <option value="Historical Data/SPX-2010-2027.csv">SPX (2010&ndash;2027)</option>
+                <option value="Historical Data/SPY-2020-2027.csv">SPY (2020&ndash;2027)</option>
+                <option value="Historical Data/SPY-2010-2027.csv">SPY (2010&ndash;2027)</option>
+                <option value="Historical Data/RUT-2010-2027.csv">RUT (2010&ndash;2027)</option>
+              </select>
+              <button id="loadPresetBtn" class="btn btn-secondary" type="button">Load</button>
+            </div>
+            <p class="field-hint">Parsed and analyzed client-side in Python via PyScript &amp; <code>options_analysis.py</code>.</p>
+          </div>
+        </div>
+
+        <div id="dataBanner" class="banner hidden" role="alert"></div>
+      </section>
+
+      <!-- Parameters Section -->
+      <section class="card" aria-labelledby="params-heading">
+        <div class="card-header">
+          <h2 id="params-heading">Strategy Parameters</h2>
+          <button id="resetDefaultsBtn" class="btn btn-ghost btn-sm" type="button">Reset Defaults</button>
+        </div>
+
+        <form id="analysisForm" novalidate>
+          <div class="params-grid">
+            <!-- Column 1 -->
+            <div class="param-col">
+              <div class="form-field">
+                <label for="startingContracts" class="field-label">Starting Contracts</label>
+                <input id="startingContracts" type="number" class="input-control" value="10" min="0" step="1" />
+              </div>
+              <div class="form-field">
+                <label for="monthlyDelta" class="field-label">Monthly Delta (%)</label>
+                <input id="monthlyDelta" type="number" class="input-control" value="9.00" step="1.0" />
+              </div>
+              <div class="form-field">
+                <label for="maxContractsPerMonth" class="field-label">
+                  Max Contracts Per Month
+                  <span class="help-tip" tabindex="0" title="Maximum contracts per month after the first month when Compound Gains is enabled. Must be at least Starting Contracts and is capped by available equity.">?</span>
+                </label>
+                <input id="maxContractsPerMonth" type="number" class="input-control" value="50" min="10" step="1" />
+              </div>
+            </div>
+
+            <!-- Column 2 -->
+            <div class="param-col">
+              <div class="form-field">
+                <label for="contractCredit" class="field-label">Contract Credit</label>
+                <input id="contractCredit" type="number" class="input-control" value="0.2000" step="0.05" />
+              </div>
+              <div class="form-field">
+                <label for="minFailDelta" class="field-label">Min Fail Delta (%)</label>
+                <input id="minFailDelta" type="number" class="input-control" value="1.00" step="0.1" />
+              </div>
+              <div class="form-field">
+                <label for="failPercentLoss" class="field-label">Fail Percent Loss</label>
+                <input id="failPercentLoss" type="number" class="input-control" value="0.2000" step="0.05" />
+              </div>
+            </div>
+
+            <!-- Column 3 -->
+            <div class="param-col">
+              <div class="form-field">
+                <label for="contractCost" class="field-label">Contract Cost</label>
+                <input id="contractCost" type="number" class="input-control" value="500" step="50" />
+              </div>
+              <div class="form-field">
+                <label for="maxFailDelta" class="field-label">Max Fail Delta (%)</label>
+                <input id="maxFailDelta" type="number" class="input-control" value="2.00" step="0.5" />
+              </div>
+              <div class="form-field">
+                <label for="startingEquity" class="field-label">Starting Equity</label>
+                <input id="startingEquity" type="number" class="input-control" value="2500" step="50" />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <label class="toggle-wrap" title="Scale whole contracts each month based on accumulated equity (floor(0.5 * equity / contract cost)).">
+              <input id="compoundGains" type="checkbox" checked />
+              <span class="toggle-slider" aria-hidden="true"></span>
+              <span class="toggle-label">Compound Gains</span>
+            </label>
+
+            <button id="runAnalysisBtn" class="btn btn-primary" type="submit" disabled>Run Monthly Analysis</button>
+          </div>
+        </form>
+
+        <div id="validationBanner" class="banner banner-warn hidden" role="alert"></div>
+      </section>
+
+      <!-- Results Section -->
+      <section id="resultsSection" class="results-section hidden" aria-live="polite">
+        <div class="results-header">
+          <h2 id="resultsTitle">Monthly Analysis Results</h2>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-label">Trades / Fails</span>
+            <span id="metricTradesFails" class="metric-value">&mdash;</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Gains</span>
+            <span id="metricGains" class="metric-value">&mdash;</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Losses</span>
+            <span id="metricLosses" class="metric-value">&mdash;</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Final (Gains/Losses)</span>
+            <span id="metricFinal" class="metric-value">&mdash;</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Yearly (Gains/Losses)</span>
+            <span id="metricYearly" class="metric-value">&mdash;</span>
+          </div>
+        </div>
+
+        <div id="chartsGrid" class="charts-two-col">
+          <div class="card chart-card">
+            <h3>Yearly Win/Loss</h3>
+            <div class="chart-wrap">
+              <canvas id="yearlyBarCanvas"></canvas>
+            </div>
+          </div>
+          <div class="card chart-card">
+            <h3>Cumulative Win/Loss</h3>
+            <div class="chart-wrap">
+              <canvas id="cumulativeLineCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card chart-card chart-full">
+          <div class="chart-title-row">
+            <h3>Index Close &amp; Failed Trades</h3>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-line"></span>Close Price</span>
+              <span class="legend-item"><span class="legend-dot"></span>Failed Trade Low</span>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap-tall">
+            <canvas id="priceSeriesCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="tables-grid">
+          <div class="card table-card">
+            <div class="card-header">
+              <h3>Failed Trades</h3>
+              <button id="exportFailsBtn" class="btn btn-secondary btn-sm hidden" type="button">Download CSV</button>
+            </div>
+            <div id="noFailsNotice" class="banner banner-info hidden">Nothing to see here. . . (0 failed trades)</div>
+            <div id="failedTradesTableWrap" class="table-scroll">
+              <table id="failedTradesTable">
+                <thead>
+                  <tr>
+                    <th data-sort="success">Success</th>
+                    <th data-sort="trade_date">Trade Date</th>
+                    <th data-sort="fail_date">Fail Date</th>
+                    <th data-sort="strike" class="num">Strike</th>
+                    <th data-sort="fail" class="num">Fail</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <div class="card-header">
+              <h3>Yearly Breakdown</h3>
+              <button id="exportYearlyBtn" class="btn btn-secondary btn-sm hidden" type="button">Download CSV</button>
+            </div>
+            <div id="yearlyTableWrap" class="table-scroll">
+              <table id="yearlyBreakdownTable">
+                <thead>
+                  <tr>
+                    <th data-sort="year">Year</th>
+                    <th data-sort="win_loss" class="num">Yearly Breakdown $</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="chartTooltip" class="chart-tooltip hidden" role="tooltip"></div>
+  <script type="py" src="web_app.py" config="pyscript.toml"></script>
+</body>
+</html>

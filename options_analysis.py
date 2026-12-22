@@ -110,7 +110,7 @@ def parse_index_csv(source: Union[str, Path, TextIO, Iterable[str]]) -> List[Ind
     for row in reader:
         if not row or len(row) < 5 or not any(cell.strip() for cell in row):
             continue
-        index_data.insert(0,
+        index_data.append(
             IndexData(
                 date=_parse_date(row[0]),
                 open=float(row[1]),
@@ -120,6 +120,7 @@ def parse_index_csv(source: Union[str, Path, TextIO, Iterable[str]]) -> List[Ind
             )
         )
 
+    index_data.sort(key=lambda bar: bar.date)
     return index_data
 
 
@@ -195,7 +196,6 @@ def run_monthly_analysis(
     balance = 0.0
     failed = 0.0
     equity = contract_data.starting_equity
-    print(f'Starting: {equity}')
     effective_max_contracts = (
         None
         if contract_data.max_contracts_per_month is None
@@ -220,15 +220,17 @@ def run_monthly_analysis(
         assert current_yearly is not None
 
         if contract_data.compound_gains:
-            affordable_contracts = float(math.floor((equity * 0.5) / contract_data.contract_cost))
-            # affordable_contracts = float(math.floor(equity / contract_data.contract_cost))
-            if affordable_contracts > contract_data.max_contracts_per_month:
-                active_contracts = contract_data.max_contracts_per_month
+            if contract_data.contract_cost > 0:
+                affordable_contracts = float(math.floor((equity * 0.5) / contract_data.contract_cost))
+            else:
+                affordable_contracts = contract_data.contracts
+            if effective_max_contracts is not None and affordable_contracts > effective_max_contracts:
+                active_contracts = effective_max_contracts
             else:
                 active_contracts = affordable_contracts
-            print(active_contracts)
+        else:
+            active_contracts = contract_data.contracts
 
-        print(active_contracts)
         if active_contracts <= 0:
             active_contracts = 0
             continue
@@ -241,7 +243,6 @@ def run_monthly_analysis(
         equity += credit_gain
         current_yearly.win_loss += credit_gain
         balance += credit_gain
-        equity += credit_gain
 
         otm = entry_bar.open - (entry_bar.open * contract_data.monthly_delta)
         total_trades += 1

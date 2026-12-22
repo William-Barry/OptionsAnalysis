@@ -1,0 +1,5 @@
+name = "Options Analysis"
+description = "Client-side monthly options analysis dashboard powered by PyScript"
+
+[files]
+"./options_analysis.py" = "./options_analysis.py"
